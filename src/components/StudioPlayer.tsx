@@ -289,16 +289,24 @@ export function StudioPlayer({
             )}
             <span>·</span>
             <span>
-              {clip.backend.toUpperCase()} {clip.dtype.toUpperCase()}
+              {clip.backend.toUpperCase()} {clip.variantLabel}
             </span>
           </div>
         )}
       </div>
 
       {clip ? (
-        <p className="player-snippet" title={clip.text}>
-          “{clip.text}”
-        </p>
+        <>
+          <p className="player-snippet" dir="auto" title={clip.text}>
+            “{clip.text}”
+          </p>
+          {clip.phonemes && (
+            <div className="phoneme-readout mono" title="IPA phonemes fed to Nabra">
+              <span className="phoneme-tag">IPA</span>
+              <span className="phoneme-text">{clip.phonemes}</span>
+            </div>
+          )}
+        </>
       ) : (
         <p className="player-empty-copy">
           Synthesize a script above to inspect its waveform, play it back with speed &amp; scrub

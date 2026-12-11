@@ -5,7 +5,7 @@ import {
   AlertTriangle,
   XCircle,
   Cpu,
-  Smartphone,
+  Languages,
   Laptop,
   Globe,
   Sparkles,
@@ -55,7 +55,7 @@ export function CompatibilityModal({
           <div>
             <h2 id="compat-modal-title">Device Support &amp; Requirements</h2>
             <p className="modal-subtitle">
-              Live hardware check + compatibility matrix for Kokoro-82M &amp; Qwen3-TTS
+              Live hardware check + compatibility matrix for Kokoro-82M (English) &amp; Nabra (Arabic)
             </p>
           </div>
           <button
@@ -174,7 +174,7 @@ export function CompatibilityModal({
           <section className="compat-section">
             <h3>
               <Laptop size={16} />
-              Device Support Matrix — Kokoro-82M (In-Browser)
+              Device Support Matrix — Kokoro-82M (EN) &amp; Nabra (AR)
             </h3>
             <div className="matrix-table-wrap">
               <table className="matrix-table">
@@ -182,7 +182,7 @@ export function CompatibilityModal({
                   <tr>
                     <th>Device / Platform</th>
                     <th>Backend</th>
-                    <th>Recommended Model</th>
+                    <th>Recommended Models</th>
                     <th>Requirements &amp; Notes</th>
                   </tr>
                 </thead>
@@ -197,8 +197,8 @@ export function CompatibilityModal({
                         <CheckCircle2 size={13} /> WebGPU / WASM
                       </span>
                     </td>
-                    <td>FP32 (WebGPU) or Q8 (WASM)</td>
-                    <td>8 GB+ unified RAM. Very fast (often 3x–10x faster than realtime).</td>
+                    <td>Kokoro FP32/Q8 · Nabra-82M INT8 or 7M</td>
+                    <td>8 GB+ unified RAM. Fast offline synthesis &amp; PWA installable in Chrome/Edge/Safari.</td>
                   </tr>
                   <tr>
                     <td>
@@ -210,8 +210,8 @@ export function CompatibilityModal({
                         <CheckCircle2 size={13} /> WebGPU / WASM
                       </span>
                     </td>
-                    <td>FP32 or Q4F16 (GPU) · Q8 (CPU)</td>
-                    <td>4 GB+ free RAM; modern GPU (Vulkan/DX12) for WebGPU. WASM fallback works on any 64-bit CPU.</td>
+                    <td>Kokoro FP32/Q8 · Nabra-82M INT8</td>
+                    <td>4 GB+ free RAM; Vulkan/DX12 GPU for WebGPU. WASM fallback works on any 64-bit CPU.</td>
                   </tr>
                   <tr>
                     <td>
@@ -223,8 +223,8 @@ export function CompatibilityModal({
                         <CheckCircle2 size={13} /> WASM (or WebGPU)
                       </span>
                     </td>
-                    <td>Q8 (~93 MB)</td>
-                    <td>6 GB+ device RAM recommended. Uses ~300–600 MB tab memory in Q8 mode.</td>
+                    <td>Kokoro Q8 (~93 MB) · Nabra-7M FP16 (~16 MB)</td>
+                    <td>6 GB+ RAM recommended. Installable as a standalone offline PWA from Chrome.</td>
                   </tr>
                   <tr>
                     <td>
@@ -236,8 +236,8 @@ export function CompatibilityModal({
                         <AlertTriangle size={13} /> WASM (Limited RAM)
                       </span>
                     </td>
-                    <td>Q8 (~93 MB) only</td>
-                    <td>iOS enforces strict per-tab WebKit memory caps (~1–1.5 GB). Keep text chunks moderate; avoid FP32.</td>
+                    <td>Nabra-7M FP16 (~16 MB) · Kokoro Q8 (~93 MB)</td>
+                    <td>Use Share → Add to Home Screen to install. Keep passages moderate to stay inside WebKit tab RAM caps.</td>
                   </tr>
                   <tr>
                     <td>
@@ -249,48 +249,55 @@ export function CompatibilityModal({
                         <XCircle size={13} /> Not Recommended
                       </span>
                     </td>
-                    <td>—</td>
-                    <td>May run out of memory or stall while loading the ONNX runtime.</td>
+                    <td>Nabra-7M FP16 only</td>
+                    <td>Larger 82M models may run out of memory on constrained devices.</td>
                   </tr>
                 </tbody>
               </table>
             </div>
           </section>
 
-          {/* Hosting & Qwen3-TTS */}
+          {/* Offline PWA & Nabra Arabic */}
           <section className="compat-section two-col-notes">
             <div className="info-tile">
               <h4>
                 <Globe size={15} />
-                GitHub Pages Hosting Notes
+                Offline PWA &amp; Cache Management
               </h4>
               <ul>
                 <li>
-                  <strong>100% static compatible:</strong> Built with relative paths (<code>base: &apos;./&apos;</code>) — no backend server needed.
+                  <strong>Installable app:</strong> Includes a Web App Manifest and Workbox Service
+                  Worker precaching the UI, Web Workers, and Arabic <code>espeak-ng</code> WASM.
                 </li>
                 <li>
-                  <strong>Model weights:</strong> Fetched directly from Hugging Face Hub CDN (CORS enabled) and cached locally in the browser&apos;s Cache Storage (~93 MB for Q8).
+                  <strong>100% Offline after first load:</strong> Model weights, voices, and the
+                  ONNX Runtime WASM binary persist in browser Cache Storage.
                 </li>
                 <li>
-                  <strong>COOP/COEP headers:</strong> GitHub Pages doesn&apos;t allow custom HTTP headers, so WASM automatically runs in single-threaded SIMD mode (completely reliable, zero crashes).
+                  <strong>Full storage control:</strong> Use <strong>Offline Cache</strong> in the
+                  header to inspect exact file sizes and delete individual models anytime.
                 </li>
               </ul>
             </div>
 
             <div className="info-tile">
               <h4>
-                <Smartphone size={15} />
-                Why Qwen3-TTS Needs Much Stronger Hardware
+                <Languages size={15} />
+                Arabic TTS — Nabra (نبرة) Architecture
               </h4>
               <ul>
                 <li>
-                  <strong>Size:</strong> Even the smallest 0.6B variant splits into ~1.5–2.2 GB of ONNX graphs (Talker LLM + 16-codebook predictor + 12Hz vocoder).
+                  <strong>Kokoro-based MSA fine-tune:</strong> Built from{' '}
+                  <code>oddadmix/Nabra-82M-v0.1</code> (82M INT8/FP16) and{' '}
+                  <code>Nabra-7M-Distill</code> (16–30 MB), outputting 24 kHz mono speech.
                 </li>
                 <li>
-                  <strong>Hardware:</strong> Demands WebGPU + 4–8 GB+ VRAM/RAM — exceeds mobile browser limits and standard WASM memory caps.
+                  <strong>In-browser G2P:</strong> Runs Arabic <code>espeak-ng 1.52</code> WASM
+                  locally with dedicated pharyngeal tokens for <code>ع</code> and <code>ح</code>.
                 </li>
                 <li>
-                  <strong>Best option today:</strong> Run Kokoro-82M directly in the browser, or host Qwen3-TTS on a local GPU server (CUDA / Apple MLX).
+                  <strong>Tashkeel tip:</strong> Vowelized Arabic text gives the most natural
+                  pronunciation; unvowelized Arabic is phonemized automatically.
                 </li>
               </ul>
             </div>

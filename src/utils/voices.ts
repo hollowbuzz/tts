@@ -1,4 +1,4 @@
-import type { VoiceInfo } from '../types/tts';
+import type { NabraVariant, VoiceInfo } from '../types/tts';
 
 /**
  * Complete catalog of all 28 voices supported by kokoro-js v1.2.1
@@ -42,6 +42,74 @@ export const KOKORO_VOICES: VoiceInfo[] = [
   { id: 'bm_daniel', name: 'Daniel', language: 'en-gb', accent: 'British', gender: 'Male', grade: 'D', traits: 'Calm British speaker' },
 ];
 
+export const NABRA_VOICE: VoiceInfo = {
+  id: 'af_msa',
+  name: 'Nabra MSA (نبرة)',
+  language: 'ar',
+  accent: 'Arabic (MSA)',
+  gender: 'Female',
+  grade: 'MSA',
+  traits: 'Modern Standard Arabic · 24 kHz Kokoro-based voicepack',
+};
+
+export interface NabraModelMeta {
+  id: NabraVariant;
+  label: string;
+  shortLabel: string;
+  size: string;
+  note: string;
+  modelUrl: string;
+  voiceUrl: string;
+  preferWasm?: boolean;
+}
+
+const NABRA_VOICE_URL =
+  'https://huggingface.co/oddadmix/Nabra-7M-Distill-ONNX/resolve/main/voices/af_msa.bin';
+
+export const NABRA_MODELS: Record<NabraVariant, NabraModelMeta> = {
+  'nabra-82m-int8': {
+    id: 'nabra-82m-int8',
+    label: 'Nabra-82M (INT8)',
+    shortLabel: '82M INT8',
+    size: '~83 MB',
+    note: 'Full 82M Arabic model (from oddadmix/Nabra-82M-v0.1), ear-validated INT8 — best quality',
+    modelUrl:
+      'https://huggingface.co/marwanelamami/nabra-82m-int8-onnx/resolve/main/nabra_int8.onnx',
+    voiceUrl: NABRA_VOICE_URL,
+    preferWasm: true,
+  },
+  'nabra-82m-fp16': {
+    id: 'nabra-82m-fp16',
+    label: 'Nabra-82M (FP16)',
+    shortLabel: '82M FP16',
+    size: '~163 MB',
+    note: 'Full 82M Arabic model in half-precision FP16 for desktop browsers',
+    modelUrl:
+      'https://huggingface.co/marwanelamami/nabra-82m-fp16-onnx/resolve/main/nabra_fp16.onnx',
+    voiceUrl: NABRA_VOICE_URL,
+  },
+  'nabra-7m-fp16': {
+    id: 'nabra-7m-fp16',
+    label: 'Nabra-7M Distill (FP16)',
+    shortLabel: '7M FP16',
+    size: '~16 MB',
+    note: 'Official oddadmix distilled Arabic model — smallest download & ultra-fast on mobile',
+    modelUrl:
+      'https://huggingface.co/oddadmix/Nabra-7M-Distill-ONNX/resolve/main/onnx/model_fp16.onnx',
+    voiceUrl: NABRA_VOICE_URL,
+  },
+  'nabra-7m-fp32': {
+    id: 'nabra-7m-fp32',
+    label: 'Nabra-7M Distill (FP32)',
+    shortLabel: '7M FP32',
+    size: '~30 MB',
+    note: 'Official oddadmix distilled Arabic model in full FP32 — fast on WebGPU & WASM',
+    modelUrl:
+      'https://huggingface.co/oddadmix/Nabra-7M-Distill-ONNX/resolve/main/onnx/model.onnx',
+    voiceUrl: NABRA_VOICE_URL,
+  },
+};
+
 export const SAMPLE_PROMPTS: Array<{ label: string; text: string; voice: string }> = [
   {
     label: 'Studio Intro',
@@ -65,6 +133,26 @@ export const SAMPLE_PROMPTS: Array<{ label: string; text: string; voice: string 
   },
 ];
 
+export const ARABIC_SAMPLE_PROMPTS: Array<{ label: string; text: string }> = [
+  {
+    label: 'ترحيب (مشكّل)',
+    text: 'مَرْحَبًا بِكُمْ فِي نَبْرَة. الطَّقْسُ الْيَوْمَ مُشْمِسٌ وَالسَّمَاءُ صَافِيَةٌ تَمَامًا.',
+  },
+  {
+    label: 'الذكاء الاصطناعي',
+    text: 'اِجْتَمَعَ الْعُلَمَاءُ لِمُنَاقَشَةِ أَحْدَثِ الِاكْتِشَافَاتِ فِي مَجَالِ الذَّكَاءِ الِاصْطِنَاعِيِّ.',
+  },
+  {
+    label: 'حضارة عربية',
+    text: 'قَرَأْتُ كِتَابًا رَائِعًا عَنْ تَارِيخِ الْحَضَارَةِ الْعَرَبِيَّةِ وَإِسْهَامَاتِهَا فِي الْعُلُومِ.',
+  },
+  {
+    label: 'بدون تشكيل',
+    text: 'ما هي عاصمة جمهورية مصر العربية؟ يبلغ عدد سكان العالم حوالي ثمانية مليارات نسمة.',
+  },
+];
+
 export function getVoiceById(id: string): VoiceInfo {
+  if (id === NABRA_VOICE.id) return NABRA_VOICE;
   return KOKORO_VOICES.find((v) => v.id === id) ?? KOKORO_VOICES[0];
 }

@@ -5,11 +5,13 @@ import {
   Info,
   Loader2,
   Sparkles,
-  Zap,
+  Languages,
   AlertCircle,
   CheckCircle2,
+  Trash2,
 } from 'lucide-react';
 import { formatBytes } from '../utils/audio';
+import { NABRA_MODELS } from '../utils/voices';
 import type {
   ComputeBackend,
   DeviceCapabilities,
@@ -17,25 +19,40 @@ import type {
   FileProgress,
   ModelDtype,
   ModelStatus,
+  NabraVariant,
   ResolvedBackend,
 } from '../types/tts';
 
 interface EnginePanelProps {
   selectedEngine: EngineId;
   onSelectEngine: (engine: EngineId) => void;
-  backend: ComputeBackend;
-  onChangeBackend: (backend: ComputeBackend) => void;
-  dtype: ModelDtype;
-  onChangeDtype: (dtype: ModelDtype) => void;
-  modelStatus: ModelStatus;
+  // Kokoro props
+  kokoroBackend: ComputeBackend;
+  onChangeKokoroBackend: (backend: ComputeBackend) => void;
+  kokoroDtype: ModelDtype;
+  onChangeKokoroDtype: (dtype: ModelDtype) => void;
+  kokoroStatus: ModelStatus;
+  kokoroActiveBackend: ResolvedBackend | null;
+  kokoroActiveDtype: ModelDtype | null;
+  // Nabra props
+  nabraBackend: ComputeBackend;
+  onChangeNabraBackend: (backend: ComputeBackend) => void;
+  nabraVariant: NabraVariant;
+  onChangeNabraVariant: (variant: NabraVariant) => void;
+  nabraNormalize: boolean;
+  onChangeNabraNormalize: (normalize: boolean) => void;
+  nabraStatus: ModelStatus;
+  nabraActiveBackend: ResolvedBackend | null;
+  nabraActiveVariant: NabraVariant | null;
+  // Shared active engine state
   statusMessage: string;
-  activeBackend: ResolvedBackend | null;
-  activeDtype: ModelDtype | null;
   fallbackNote: string | null;
   errorMessage: string | null;
   fileProgress: Record<string, FileProgress>;
   capabilities: DeviceCapabilities | null;
-  onLoadModel: () => void;
+  totalCachedBytes: number;
+  onLoadCurrentModel: () => void;
+  onOpenCacheManager: () => void;
   onOpenCompatibility: () => void;
 }
 
@@ -51,28 +68,49 @@ const DTYPE_OPTIONS: Array<{
   { value: 'fp32', label: 'FP32 (Full)', size: '~326 MB', note: 'Highest quality & stability on desktop WebGPU' },
 ];
 
+const NABRA_OPTION_LIST = Object.values(NABRA_MODELS);
+
 export function EnginePanel({
   selectedEngine,
   onSelectEngine,
-  backend,
-  onChangeBackend,
-  dtype,
-  onChangeDtype,
-  modelStatus,
+  kokoroBackend,
+  onChangeKokoroBackend,
+  kokoroDtype,
+  onChangeKokoroDtype,
+  kokoroStatus,
+  kokoroActiveBackend,
+  kokoroActiveDtype,
+  nabraBackend,
+  onChangeNabraBackend,
+  nabraVariant,
+  onChangeNabraVariant,
+  nabraNormalize,
+  onChangeNabraNormalize,
+  nabraStatus,
+  nabraActiveBackend,
+  nabraActiveVariant,
   statusMessage,
-  activeBackend,
-  activeDtype,
   fallbackNote,
   errorMessage,
   fileProgress,
   capabilities,
-  onLoadModel,
+  totalCachedBytes,
+  onLoadCurrentModel,
+  onOpenCacheManager,
   onOpenCompatibility,
 }: EnginePanelProps) {
-  const isLoadedSameConfig =
-    modelStatus === 'ready' &&
-    activeDtype === dtype &&
-    (backend === 'auto' || activeBackend === backend);
+  const isKokoro = selectedEngine === 'kokoro';
+  const currentStatus = isKokoro ? kokoroStatus : nabraStatus;
+  const currentBackend = isKokoro ? kokoroBackend : nabraBackend;
+  const isBusy = currentStatus === 'loading' || currentStatus === 'generating';
+
+  const isLoadedSameConfig = isKokoro
+    ? kokoroStatus === 'ready' &&
+      kokoroActiveDtype === kokoroDtype &&
+      (kokoroBackend === 'auto' || kokoroActiveBackend === kokoroBackend)
+    : nabraStatus === 'ready' &&
+      nabraActiveVariant === nabraVariant &&
+      (nabraBackend === 'auto' || nabraActiveBackend === nabraBackend);
 
   const progressEntries = Object.values(fileProgress);
   const aggregateProgress = (() => {
@@ -88,6 +126,8 @@ export function EnginePanel({
       progressEntries.reduce((acc, f) => acc + f.progress, 0) / progressEntries.length;
     return { pct: Math.min(100, Math.round(avg)), loadedBytes: 0, totalBytes: 0 };
   })();
+
+  const selectedNabraMeta = NABRA_MODELS[nabraVariant];
 
   return (
     <section className="panel engine-panel" aria-label="Speech Engine Configuration">
@@ -110,57 +150,59 @@ export function EnginePanel({
         <button
           type="button"
           role="tab"
-          aria-selected={selectedEngine === 'kokoro'}
-          className={`engine-tab ${selectedEngine === 'kokoro' ? 'active' : ''}`}
+          aria-selected={isKokoro}
+          className={`engine-tab ${isKokoro ? 'active' : ''}`}
           onClick={() => onSelectEngine('kokoro')}
         >
           <Sparkles size={14} />
           <span>Kokoro-82M</span>
-          <span className="mini-tag tag-live">In-Browser</span>
+          <span className="mini-tag tag-live">EN</span>
         </button>
 
         <button
           type="button"
           role="tab"
-          aria-selected={selectedEngine === 'qwen3'}
-          className={`engine-tab ${selectedEngine === 'qwen3' ? 'active' : ''}`}
-          onClick={() => onSelectEngine('qwen3')}
+          aria-selected={!isKokoro}
+          className={`engine-tab ${!isKokoro ? 'active' : ''}`}
+          onClick={() => onSelectEngine('nabra')}
         >
-          <Zap size={14} />
-          <span>Qwen3-TTS</span>
-          <span className="mini-tag tag-info">Status</span>
+          <Languages size={14} />
+          <span>Nabra نبرة</span>
+          <span className="mini-tag tag-ar">AR</span>
         </button>
       </div>
 
-      {selectedEngine === 'kokoro' ? (
-        <div className="engine-body">
-          <div className="control-group">
-            <label className="control-label">Compute Backend</label>
-            <div className="segmented-control">
-              {(['auto', 'webgpu', 'wasm'] as ComputeBackend[]).map((opt) => {
-                const disabled = opt === 'webgpu' && capabilities !== null && !capabilities.webgpu;
-                return (
-                  <button
-                    key={opt}
-                    type="button"
-                    disabled={disabled || modelStatus === 'loading' || modelStatus === 'generating'}
-                    className={`seg-btn ${backend === opt ? 'active' : ''}`}
-                    onClick={() => onChangeBackend(opt)}
-                    title={
-                      disabled
-                        ? 'WebGPU is not available in this browser'
-                        : opt === 'auto'
-                          ? 'Automatically picks WebGPU when available, otherwise WASM'
-                          : undefined
-                    }
-                  >
-                    {opt === 'auto' ? 'Auto' : opt === 'webgpu' ? 'WebGPU' : 'WASM'}
-                  </button>
-                );
-              })}
-            </div>
+      <div className="engine-body">
+        <div className="control-group">
+          <label className="control-label">Compute Backend</label>
+          <div className="segmented-control">
+            {(['auto', 'webgpu', 'wasm'] as ComputeBackend[]).map((opt) => {
+              const disabled = opt === 'webgpu' && capabilities !== null && !capabilities.webgpu;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  disabled={disabled || isBusy}
+                  className={`seg-btn ${currentBackend === opt ? 'active' : ''}`}
+                  onClick={() =>
+                    isKokoro ? onChangeKokoroBackend(opt) : onChangeNabraBackend(opt)
+                  }
+                  title={
+                    disabled
+                      ? 'WebGPU is not available in this browser'
+                      : opt === 'auto'
+                        ? 'Automatically picks the best compatible backend'
+                        : undefined
+                  }
+                >
+                  {opt === 'auto' ? 'Auto' : opt === 'webgpu' ? 'WebGPU' : 'WASM'}
+                </button>
+              );
+            })}
           </div>
+        </div>
 
+        {isKokoro ? (
           <div className="control-group">
             <label htmlFor="dtype-select" className="control-label">
               Model Precision &amp; Size
@@ -168,9 +210,9 @@ export function EnginePanel({
             <select
               id="dtype-select"
               className="studio-select"
-              value={dtype}
-              disabled={modelStatus === 'loading' || modelStatus === 'generating'}
-              onChange={(e) => onChangeDtype(e.target.value as ModelDtype)}
+              value={kokoroDtype}
+              disabled={isBusy}
+              onChange={(e) => onChangeKokoroDtype(e.target.value as ModelDtype)}
             >
               {DTYPE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -179,149 +221,152 @@ export function EnginePanel({
               ))}
             </select>
             <p className="field-hint">
-              {DTYPE_OPTIONS.find((o) => o.value === dtype)?.note}. Cached automatically in your
-              browser after the first download.
+              {DTYPE_OPTIONS.find((o) => o.value === kokoroDtype)?.note}. Cached offline after
+              first download.
             </p>
           </div>
+        ) : (
+          <>
+            <div className="control-group">
+              <label htmlFor="nabra-variant-select" className="control-label">
+                Arabic Model Variant (MSA)
+              </label>
+              <select
+                id="nabra-variant-select"
+                className="studio-select"
+                value={nabraVariant}
+                disabled={isBusy}
+                onChange={(e) => onChangeNabraVariant(e.target.value as NabraVariant)}
+              >
+                {NABRA_OPTION_LIST.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label} — {opt.size}
+                  </option>
+                ))}
+              </select>
+              <p className="field-hint">{selectedNabraMeta.note}.</p>
+            </div>
 
-          <button
-            type="button"
-            className={`engine-load-btn ${isLoadedSameConfig ? 'is-loaded' : ''}`}
-            disabled={modelStatus === 'loading' || modelStatus === 'generating'}
-            onClick={onLoadModel}
-          >
-            {modelStatus === 'loading' ? (
-              <>
-                <Loader2 size={16} className="spin" />
-                <span>Downloading &amp; Initializing…</span>
-              </>
-            ) : isLoadedSameConfig ? (
-              <>
-                <CheckCircle2 size={16} />
-                <span>
-                  Loaded on {activeBackend?.toUpperCase()} ({activeDtype?.toUpperCase()})
-                </span>
-              </>
-            ) : (
-              <>
-                <Download size={16} />
-                <span>
-                  {modelStatus === 'ready'
-                    ? 'Switch & Reload Kokoro-82M'
-                    : 'Load Kokoro-82M Weights'}
-                </span>
-              </>
-            )}
-          </button>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={nabraNormalize}
+                disabled={isBusy}
+                onChange={(e) => onChangeNabraNormalize(e.target.checked)}
+              />
+              <span>Strip [citations] &amp; Latin words before Arabic phonemization</span>
+            </label>
+          </>
+        )}
 
-          {modelStatus === 'loading' && (
-            <div className="download-box" aria-live="polite">
-              <div className="download-top">
-                <span className="download-msg">
-                  {aggregateProgress && aggregateProgress.pct >= 100
-                    ? 'Compiling ONNX runtime in Web Worker…'
-                    : statusMessage || 'Fetching ONNX model…'}
-                </span>
-                {aggregateProgress && (
-                  <span className="mono">{aggregateProgress.pct}%</span>
-                )}
-              </div>
-              <div className="progress-track">
-                <div
-                  className="progress-fill"
-                  style={{ width: `${aggregateProgress?.pct ?? 8}%` }}
-                />
-              </div>
-              {aggregateProgress && aggregateProgress.totalBytes > 0 && (
-                <div className="download-meta mono">
-                  <span>
-                    {formatBytes(aggregateProgress.loadedBytes)} /{' '}
-                    {formatBytes(aggregateProgress.totalBytes)}
-                  </span>
-                  <span>Cached for offline reuse</span>
-                </div>
+        <button
+          type="button"
+          className={`engine-load-btn ${isLoadedSameConfig ? 'is-loaded' : ''}`}
+          disabled={isBusy}
+          onClick={onLoadCurrentModel}
+        >
+          {currentStatus === 'loading' ? (
+            <>
+              <Loader2 size={16} className="spin" />
+              <span>Downloading &amp; Initializing…</span>
+            </>
+          ) : isLoadedSameConfig ? (
+            <>
+              <CheckCircle2 size={16} />
+              <span>
+                {isKokoro
+                  ? `Loaded on ${kokoroActiveBackend?.toUpperCase()} (${kokoroActiveDtype?.toUpperCase()})`
+                  : `Loaded on ${nabraActiveBackend?.toUpperCase()} (${
+                      nabraActiveVariant ? NABRA_MODELS[nabraActiveVariant].shortLabel : ''
+                    })`}
+              </span>
+            </>
+          ) : (
+            <>
+              <Download size={16} />
+              <span>
+                {currentStatus === 'ready'
+                  ? `Switch & Reload ${isKokoro ? 'Kokoro-82M' : 'Nabra Arabic'}`
+                  : `Load ${isKokoro ? 'Kokoro-82M' : selectedNabraMeta.label}`}
+              </span>
+            </>
+          )}
+        </button>
+
+        {currentStatus === 'loading' && (
+          <div className="download-box" aria-live="polite">
+            <div className="download-top">
+              <span className="download-msg">
+                {aggregateProgress && aggregateProgress.pct >= 100
+                  ? 'Compiling ONNX runtime in Web Worker…'
+                  : statusMessage || 'Fetching ONNX model…'}
+              </span>
+              {aggregateProgress && (
+                <span className="mono">{aggregateProgress.pct}%</span>
               )}
             </div>
-          )}
-
-          {fallbackNote && (
-            <div className="notice-banner notice-info">
-              <Info size={15} />
-              <span>{fallbackNote}</span>
+            <div className="progress-track">
+              <div
+                className="progress-fill"
+                style={{ width: `${aggregateProgress?.pct ?? 8}%` }}
+              />
             </div>
-          )}
+            {aggregateProgress && aggregateProgress.totalBytes > 0 && (
+              <div className="download-meta mono">
+                <span>
+                  {formatBytes(aggregateProgress.loadedBytes)} /{' '}
+                  {formatBytes(aggregateProgress.totalBytes)}
+                </span>
+                <span>Cached for offline reuse</span>
+              </div>
+            )}
+          </div>
+        )}
 
-          {errorMessage && modelStatus === 'error' && (
-            <div className="notice-banner notice-error" role="alert">
-              <AlertCircle size={15} />
-              <span>{errorMessage}</span>
-            </div>
-          )}
+        {fallbackNote && (
+          <div className="notice-banner notice-info">
+            <Info size={15} />
+            <span>{fallbackNote}</span>
+          </div>
+        )}
 
+        {errorMessage && currentStatus === 'error' && (
+          <div className="notice-banner notice-error" role="alert">
+            <AlertCircle size={15} />
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        <div className="cache-inline-row">
           <div className="cache-footnote">
             <HardDrive size={13} />
             <span>
-              Weights load from <code>onnx-community/Kokoro-82M-v1.0-ONNX</code> via Hugging Face
-              Hub and run locally in a Web Worker.
+              {isKokoro ? (
+                <>
+                  Weights cached locally from <code>onnx-community/Kokoro-82M-v1.0-ONNX</code>.
+                </>
+              ) : (
+                <>
+                  Arabic MSA Kokoro fine-tune by <code>oddadmix</code> + in-browser{' '}
+                  <code>espeak-ng</code> WASM G2P.
+                </>
+              )}
             </span>
           </div>
-        </div>
-      ) : (
-        <div className="engine-body qwen-status-card">
-          <div className="qwen-header-badge">
-            <AlertCircle size={16} />
-            <span>Not practical for pure static WASM / GitHub Pages yet</span>
-          </div>
-          <p className="qwen-copy">
-            <strong>Qwen3-TTS</strong> (0.6B / 1.7B) is a multi-stage autoregressive speech LLM +
-            16-codebook predictor + 12Hz neural vocoder. Unlike Kokoro-82M, it does not yet have a
-            lightweight <code>transformers.js</code> / WASM browser runtime.
-          </p>
-
-          <div className="mini-compare">
-            <div className="compare-row compare-head">
-              <span>Metric</span>
-              <span>Kokoro-82M</span>
-              <span>Qwen3-TTS 0.6B</span>
-            </div>
-            <div className="compare-row">
-              <span>Download</span>
-              <span className="ok-text">~93 MB (Q8)</span>
-              <span className="warn-text">~1.5 – 2.2 GB</span>
-            </div>
-            <div className="compare-row">
-              <span>Browser RAM</span>
-              <span className="ok-text">~0.5 – 1.2 GB</span>
-              <span className="warn-text">4 – 8 GB+ VRAM</span>
-            </div>
-            <div className="compare-row">
-              <span>WASM / Mobile</span>
-              <span className="ok-text">Supported</span>
-              <span className="err-text">WebGPU Desktop only</span>
-            </div>
-            <div className="compare-row">
-              <span>JS Runtime</span>
-              <span className="ok-text">kokoro-js (Ready)</span>
-              <span className="warn-text">Custom multi-ONNX</span>
-            </div>
-          </div>
-
-          <p className="qwen-footnote">
-            Experimental WebGPU-only ONNX exports exist (e.g.{' '}
-            <code>onnx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice</code>), but require gigabyte
-            downloads and dedicated desktop GPUs. For reliable in-browser synthesis on GitHub Pages,
-            use <strong>Kokoro-82M</strong>.
-          </p>
-
           <button
             type="button"
-            className="secondary-btn"
-            onClick={() => onSelectEngine('kokoro')}
+            className="manage-cache-link"
+            onClick={onOpenCacheManager}
           >
-            Switch back to Kokoro-82M
+            <Trash2 size={12} />
+            <span>
+              {totalCachedBytes > 0
+                ? `Manage Cache (${formatBytes(totalCachedBytes)})`
+                : 'Manage Cache'}
+            </span>
           </button>
         </div>
-      )}
+      </div>
     </section>
   );
 }

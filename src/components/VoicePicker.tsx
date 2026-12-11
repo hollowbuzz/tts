@@ -1,15 +1,17 @@
 import { useMemo, useState } from 'react';
-import { Mic2, Search, Check } from 'lucide-react';
-import { KOKORO_VOICES } from '../utils/voices';
-import type { VoiceInfo } from '../types/tts';
+import { Mic2, Search, Check, Sparkles } from 'lucide-react';
+import { KOKORO_VOICES, NABRA_VOICE } from '../utils/voices';
+import type { EngineId, VoiceInfo } from '../types/tts';
 
 interface VoicePickerProps {
+  selectedEngine: EngineId;
   selectedVoiceId: string;
   onSelectVoice: (voiceId: string) => void;
   disabled?: boolean;
 }
 
 export function VoicePicker({
+  selectedEngine,
   selectedVoiceId,
   onSelectVoice,
   disabled = false,
@@ -41,6 +43,63 @@ export function VoicePicker({
     if (grade.startsWith('C')) return 'grade-c';
     return 'grade-d';
   };
+
+  if (selectedEngine === 'nabra') {
+    return (
+      <section className="panel voice-panel" aria-label="Arabic Voice">
+        <div className="panel-header">
+          <div className="panel-title-group">
+            <Mic2 size={16} className="accent-icon" />
+            <h2>Arabic Voice</h2>
+          </div>
+          <span className="count-pill">MSA · 24 kHz</span>
+        </div>
+
+        <div className="voice-card selected nabra-voice-card">
+          <div className="voice-card-top">
+            <div className="voice-name-wrap">
+              <span className="voice-name">{NABRA_VOICE.name}</span>
+              <span className="grade-badge grade-a">{NABRA_VOICE.grade}</span>
+            </div>
+            <span className="selected-check" aria-hidden="true">
+              <Check size={13} />
+            </span>
+          </div>
+          <div className="voice-meta">
+            <span>{NABRA_VOICE.accent}</span>
+            <span>·</span>
+            <span>{NABRA_VOICE.gender}</span>
+            <span>·</span>
+            <code className="voice-id">{NABRA_VOICE.id}</code>
+          </div>
+          <p className="voice-traits">{NABRA_VOICE.traits}</p>
+        </div>
+
+        <div className="arabic-tips-box">
+          <div className="tips-heading">
+            <Sparkles size={14} className="accent-icon" />
+            <strong>Tips for Best Arabic Pronunciation</strong>
+          </div>
+          <ul>
+            <li>
+              <strong>Tashkeel (التشكيل):</strong> Adding short vowels / harakat produces the
+              clearest MSA speech. Undiacritized text still works via <code>espeak-ng</code> Arabic
+              G2P.
+            </li>
+            <li>
+              <strong>82M vs 7M:</strong> <code>Nabra-82M INT8</code> (~83 MB) delivers the full
+              quality of <code>oddadmix/Nabra-82M-Demo</code>; <code>Nabra-7M FP16</code> (~16 MB)
+              is ideal for fast downloads and mobile devices.
+            </li>
+            <li>
+              <strong>Offline ready:</strong> Both the Arabic <code>espeak-ng</code> phonemizer and
+              ONNX weights run 100% locally with zero servers.
+            </li>
+          </ul>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="panel voice-panel" aria-label="Voice Library">

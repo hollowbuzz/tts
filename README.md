@@ -1,15 +1,16 @@
-# VoxLocal — In-Browser Neural Speech Studio (Kokoro-82M)
+# VoxLocal — Offline Neural Speech Studio (Kokoro-82M & Nabra Arabic)
 
-A 100% static, privacy-first web application (ready for **GitHub Pages**) that synthesizes natural neural speech directly inside the browser using **Kokoro-82M** (`kokoro-js` + ONNX Runtime Web via **WebGPU** or **WebAssembly**), complete with an interactive Canvas waveform studio player and off-thread **MP3** + **WAV** export.
+A 100% static, **offline-first installable PWA** (hosted on **GitHub Pages**) that synthesizes natural **English (Kokoro-82M)** and **Arabic MSA (Nabra-82M & Nabra-7M)** neural speech directly inside the browser via **WebGPU** or **WebAssembly**, complete with an interactive waveform studio player, client-side **MP3** + **WAV** export, and an in-app **Offline Cache Manager**.
+
+**Live Demo:** https://hollowbuzz.github.io/tts/
 
 ## Features
 
-- **100% On-Device Synthesis**: Runs `onnx-community/Kokoro-82M-v1.0-ONNX` inside a background Web Worker — no text or audio leaves your device, and weights are cached automatically in the browser Cache API.
-- **WebGPU & WebAssembly (WASM)**: Automatically uses WebGPU when supported or falls back cleanly to WASM (`q8` ~93 MB), including automatic single-thread WASM handling for GitHub Pages (where COOP/COEP headers are unavailable).
-- **28 Built-in Voices**: Searchable, filterable American & British English female and male voices with speaking-speed control (`0.6x–1.8x`) and automatic long-text sentence chunking.
-- **Studio Waveform Player**: High-DPI interactive Canvas waveform with click/drag scrubbing, hover timestamp preview, ±5s skip, playback speed (`0.75x–2x`), loop, volume, and session history.
-- **Client-Side MP3 Export**: Off-thread MP3 encoding via `@breezystack/lamejs` (resampled cleanly from 24 kHz to standard 44.1 kHz MPEG-1 Layer III at `128`, `192`, or `320 kbps`) plus lossless 24 kHz WAV export.
-- **Live Device Compatibility Checker**: Probes WebGPU, WASM SIMD, CPU cores, memory, and storage quota in real time.
+- **English TTS — Kokoro-82M**: Runs `onnx-community/Kokoro-82M-v1.0-ONNX` with 28 American & British English voices (`q8`, `q4f16`, `fp16`, `fp32`) in a background Web Worker.
+- **Arabic TTS (MSA) — Nabra (نبرة)**: Runs **Nabra-82M** (INT8 ~83 MB / FP16 ~163 MB, fine-tuned Kokoro-82M from [`oddadmix/Nabra-82M-v0.1`](https://huggingface.co/oddadmix/Nabra-82M-v0.1)) and **Nabra-7M Distill** (FP16 ~16 MB / FP32 ~30 MB from [`oddadmix/Nabra-7M-Distill-ONNX`](https://huggingface.co/oddadmix/Nabra-7M-Distill-ONNX)) locally in the browser using `espeak-ng 1.52` Arabic WASM G2P with RTL Arabic composer and IPA readout.
+- **Offline & Installable PWA**: Built with `vite-plugin-pwa` (Workbox Service Worker + Web App Manifest + PNG icons). Precaches the app shell, Web Workers, and Arabic phonemizer, and caches ONNX Runtime WASM + model weights in Cache Storage so it works completely offline once models are loaded.
+- **Cached Models Manager**: Inspect exact cached sizes per model/voice/runtime and delete individual cached files or wipe all cached models at any time.
+- **Studio Waveform Player & MP3 Export**: High-DPI interactive Canvas waveform with click/drag scrubbing, speed control, session history, off-thread LAME MP3 encoding (`128` / `192` / `320 kbps` at 44.1 kHz), and 24 kHz WAV export.
 
 ## Quick Start
 
@@ -18,28 +19,13 @@ npm install
 npm run dev
 ```
 
-Build the static bundle for GitHub Pages:
+Build the static PWA bundle:
 
 ```bash
 npm run build
 npm run preview
 ```
 
-## Deploying to GitHub Pages
+## License & Third-Party Notices
 
-1. Push this repository to GitHub with default branch `main`.
-2. In your repository **Settings → Pages**, set **Source** to **GitHub Actions**.
-3. The included `.github/workflows/deploy.yml` workflow builds `./dist` (with `base: './'`) and publishes it automatically.
-
-## Device Support & Requirements
-
-| Platform | Backend | Recommended Precision | Requirements |
-| :--- | :--- | :--- | :--- |
-| **macOS (Apple Silicon)** | WebGPU / WASM | `fp32` (WebGPU) or `q8` (WASM) | Chrome 113+, Edge, or Safari 26+; 8 GB+ RAM |
-| **Windows / Linux Desktop** | WebGPU / WASM | `fp32` / `q4f16` (GPU) or `q8` (CPU) | Chrome/Edge 113+ or Firefox 141+; 4 GB+ free RAM |
-| **Android (Modern Phones)** | WASM (or WebGPU) | `q8` (~93 MB) | Chrome 121+; 6 GB+ device RAM |
-| **iPhone / iPad (iOS)** | WASM (RAM-capped) | `q8` (~93 MB) | Safari 16.4+; avoid `fp32` due to WebKit tab memory caps |
-
-### Note on Qwen3-TTS
-
-**Qwen3-TTS** (0.6B / 1.7B) is a multi-stage autoregressive speech LLM + 16-codebook predictor + 12Hz neural vocoder totaling ~1.5–2.2 GB of ONNX graphs and 4–8 GB+ VRAM/RAM, with no standard `transformers.js` / WASM browser runtime yet. For reliable zero-server static hosting on GitHub Pages, **Kokoro-82M** is the recommended in-browser model.
+App code is MIT/Apache-2.0 compatible. The bundled Arabic `espeak-ng` WASM phonemizer is **GPL-3.0-or-later** (see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)).

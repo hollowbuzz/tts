@@ -314,5 +314,11 @@ self.onmessage = (event: MessageEvent<TtsWorkerRequest>) => {
     void generateSpeech(msg.requestId, msg.text, msg.voice, msg.speed);
   } else if (msg.type === 'cancel') {
     cancelledRequestIds.add(msg.requestId);
+  } else if (msg.type === 'unload') {
+    ttsInstance = null;
+    loadedBackend = null;
+    loadedDtype = null;
+    activeRequestId = null;
+    post({ type: 'unloaded' });
   }
 };

@@ -49,14 +49,14 @@ export function HistoryList({
                   <Play size={13} fill="currentColor" />
                 </span>
                 <div className="history-copy">
-                  <p className="history-text">{clip.text}</p>
+                  <p className="history-text" dir="auto">{clip.text}</p>
                   <div className="history-meta mono">
                     <span className="history-voice">{clip.voiceName}</span>
                     <span>·</span>
                     <span>{formatDuration(clip.durationSec)}</span>
                     <span>·</span>
                     <span>
-                      {clip.backend.toUpperCase()} {clip.dtype.toUpperCase()}
+                      {clip.backend.toUpperCase()} {clip.variantLabel}
                     </span>
                   </div>
                 </div>

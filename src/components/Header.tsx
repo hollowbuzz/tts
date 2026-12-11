@@ -1,38 +1,67 @@
-import { AudioWaveform, Cpu, ShieldCheck, Laptop, AlertTriangle, Loader2 } from 'lucide-react';
+import {
+  AudioWaveform,
+  Cpu,
+  ShieldCheck,
+  Laptop,
+  AlertTriangle,
+  Loader2,
+  HardDrive,
+  Download,
+  WifiOff,
+} from 'lucide-react';
+import { formatBytes } from '../utils/audio';
 import type {
   DeviceCapabilities,
-  ModelDtype,
+  EngineId,
   ModelStatus,
   ResolvedBackend,
 } from '../types/tts';
 
 interface HeaderProps {
+  selectedEngine: EngineId;
   modelStatus: ModelStatus;
   activeBackend: ResolvedBackend | null;
-  activeDtype: ModelDtype | null;
+  activeVariantLabel: string | null;
   capabilities: DeviceCapabilities | null;
+  totalCachedBytes: number;
+  isOnline: boolean;
+  pwaReady: boolean;
+  canInstallPwa: boolean;
+  isStandalone: boolean;
+  onInstallPwa: () => void;
+  onOpenCacheManager: () => void;
   onOpenCompatibility: () => void;
 }
 
 export function Header({
+  selectedEngine,
   modelStatus,
   activeBackend,
-  activeDtype,
+  activeVariantLabel,
   capabilities,
+  totalCachedBytes,
+  isOnline,
+  pwaReady,
+  canInstallPwa,
+  isStandalone,
+  onInstallPwa,
+  onOpenCacheManager,
   onOpenCompatibility,
 }: HeaderProps) {
+  const engineTitle = selectedEngine === 'nabra' ? 'Nabra Arabic' : 'Kokoro-82M';
+
   const statusLabel = (() => {
     switch (modelStatus) {
       case 'loading':
-        return 'Loading Kokoro-82M…';
+        return `Loading ${engineTitle}…`;
       case 'ready':
-        return `Ready · ${activeBackend?.toUpperCase() ?? 'WASM'} (${activeDtype?.toUpperCase() ?? 'Q8'})`;
+        return `Ready · ${activeBackend?.toUpperCase() ?? 'WASM'} (${activeVariantLabel ?? ''})`;
       case 'generating':
         return 'Synthesizing Speech…';
       case 'error':
         return 'Engine Error';
       default:
-        return 'Model Idle (On-Demand)';
+        return `${engineTitle} Idle`;
     }
   })();
 
@@ -57,11 +86,17 @@ export function Header({
               <h1>VoxLocal</h1>
               <span className="privacy-pill">
                 <ShieldCheck size={13} />
-                100% On-Device
+                {pwaReady ? 'Offline PWA' : '100% On-Device'}
               </span>
+              {!isOnline && (
+                <span className="offline-pill">
+                  <WifiOff size={12} />
+                  Offline
+                </span>
+              )}
             </div>
             <p className="brand-subtitle">
-              In-Browser Neural Text-to-Speech Studio · Kokoro-82M (WebGPU &amp; WASM)
+              Offline Neural Speech Studio · Kokoro-82M (English) &amp; Nabra (Arabic)
             </p>
           </div>
         </div>
@@ -78,6 +113,30 @@ export function Header({
             <span>{statusLabel}</span>
           </div>
 
+          {canInstallPwa && !isStandalone && (
+            <button
+              type="button"
+              className="install-pwa-btn"
+              onClick={onInstallPwa}
+              title="Install VoxLocal as an offline desktop or mobile app"
+            >
+              <Download size={14} />
+              <span>Install App</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            className="cache-trigger"
+            onClick={onOpenCacheManager}
+            title="Inspect or delete cached offline models"
+          >
+            <HardDrive size={14} />
+            <span>
+              {totalCachedBytes > 0 ? `Cache · ${formatBytes(totalCachedBytes)}` : 'Offline Cache'}
+            </span>
+          </button>
+
           <button
             type="button"
             className={`compat-trigger ${tierClass}`}
@@ -92,7 +151,7 @@ export function Header({
                   : capabilities.wasm
                     ? 'WASM Ready'
                     : 'Unsupported'
-                : 'Checking Device…'}
+                : 'Checking…'}
             </span>
           </button>
         </div>

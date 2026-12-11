@@ -1,7 +1,12 @@
 export type ComputeBackend = 'auto' | 'webgpu' | 'wasm';
 export type ResolvedBackend = 'webgpu' | 'wasm';
 export type ModelDtype = 'q8' | 'q4f16' | 'fp16' | 'fp32';
-export type EngineId = 'kokoro' | 'qwen3';
+export type NabraVariant =
+  | 'nabra-82m-int8'
+  | 'nabra-82m-fp16'
+  | 'nabra-7m-fp16'
+  | 'nabra-7m-fp32';
+export type EngineId = 'kokoro' | 'nabra';
 
 export type ModelStatus =
   | 'idle'
@@ -14,7 +19,7 @@ export interface VoiceInfo {
   id: string;
   name: string;
   language: string;
-  accent: 'American' | 'British';
+  accent: 'American' | 'British' | 'Arabic (MSA)';
   gender: 'Female' | 'Male';
   grade: string;
   traits?: string;
@@ -52,7 +57,9 @@ export interface FileProgress {
 
 export interface GeneratedClip {
   id: string;
+  engine: EngineId;
   text: string;
+  phonemes?: string;
   voiceId: string;
   voiceName: string;
   speed: number;
@@ -64,7 +71,7 @@ export interface GeneratedClip {
   peaks: number[];
   synthesisMs: number;
   backend: ResolvedBackend;
-  dtype: ModelDtype;
+  variantLabel: string;
 }
 
 export interface SynthProgress {
@@ -90,6 +97,9 @@ export type TtsWorkerRequest =
   | {
       type: 'cancel';
       requestId: string;
+    }
+  | {
+      type: 'unload';
     };
 
 export type TtsWorkerResponse =
@@ -120,6 +130,9 @@ export type TtsWorkerResponse =
       }>;
     }
   | {
+      type: 'unloaded';
+    }
+  | {
       type: 'generate-progress';
       requestId: string;
       currentChunk: number;
@@ -132,6 +145,75 @@ export type TtsWorkerResponse =
       audio: Float32Array;
       sampleRate: number;
       synthesisMs: number;
+    }
+  | {
+      type: 'generate-cancelled';
+      requestId: string;
+    }
+  | {
+      type: 'error';
+      requestId?: string;
+      phase: 'load' | 'generate';
+      message: string;
+    };
+
+export type NabraWorkerRequest =
+  | {
+      type: 'load';
+      backend: ComputeBackend;
+      variant: NabraVariant;
+    }
+  | {
+      type: 'generate';
+      requestId: string;
+      text: string;
+      speed: number;
+      normalize: boolean;
+    }
+  | {
+      type: 'cancel';
+      requestId: string;
+    }
+  | {
+      type: 'unload';
+    };
+
+export type NabraWorkerResponse =
+  | {
+      type: 'load-progress';
+      file: string;
+      status: FileProgress['status'];
+      progress: number;
+      loaded?: number;
+      total?: number;
+    }
+  | {
+      type: 'load-status';
+      message: string;
+    }
+  | {
+      type: 'ready';
+      backend: ResolvedBackend;
+      variant: NabraVariant;
+      fallbackNote?: string;
+    }
+  | {
+      type: 'unloaded';
+    }
+  | {
+      type: 'generate-progress';
+      requestId: string;
+      currentChunk: number;
+      totalChunks: number;
+      chunkText: string;
+    }
+  | {
+      type: 'generate-complete';
+      requestId: string;
+      audio: Float32Array;
+      sampleRate: number;
+      synthesisMs: number;
+      phonemes: string;
     }
   | {
       type: 'generate-cancelled';
