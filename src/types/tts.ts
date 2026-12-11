@@ -1,0 +1,171 @@
+export type ComputeBackend = 'auto' | 'webgpu' | 'wasm';
+export type ResolvedBackend = 'webgpu' | 'wasm';
+export type ModelDtype = 'q8' | 'q4f16' | 'fp16' | 'fp32';
+export type EngineId = 'kokoro' | 'qwen3';
+
+export type ModelStatus =
+  | 'idle'
+  | 'loading'
+  | 'ready'
+  | 'generating'
+  | 'error';
+
+export interface VoiceInfo {
+  id: string;
+  name: string;
+  language: string;
+  accent: 'American' | 'British';
+  gender: 'Female' | 'Male';
+  grade: string;
+  traits?: string;
+}
+
+export interface DeviceCapabilities {
+  webgpu: boolean;
+  webgpuAdapterName: string | null;
+  webgpuFp16: boolean;
+  wasm: boolean;
+  wasmSimd: boolean;
+  sharedArrayBuffer: boolean;
+  crossOriginIsolated: boolean;
+  cores: number;
+  memoryGB: number | null;
+  storageQuotaMB: number | null;
+  storageUsageMB: number | null;
+  isMobile: boolean;
+  isIOS: boolean;
+  isSafari: boolean;
+  browserLabel: string;
+  recommendedBackend: ResolvedBackend;
+  recommendedDtype: ModelDtype;
+  supportTier: 'optimal' | 'good' | 'limited' | 'unsupported';
+  notes: string[];
+}
+
+export interface FileProgress {
+  file: string;
+  status: 'initiate' | 'download' | 'progress' | 'done' | 'ready';
+  progress: number;
+  loaded?: number;
+  total?: number;
+}
+
+export interface GeneratedClip {
+  id: string;
+  text: string;
+  voiceId: string;
+  voiceName: string;
+  speed: number;
+  createdAt: number;
+  durationSec: number;
+  sampleRate: number;
+  pcm: Float32Array;
+  wavUrl: string;
+  peaks: number[];
+  synthesisMs: number;
+  backend: ResolvedBackend;
+  dtype: ModelDtype;
+}
+
+export interface SynthProgress {
+  currentChunk: number;
+  totalChunks: number;
+  chunkText: string;
+  elapsedMs: number;
+}
+
+export type TtsWorkerRequest =
+  | {
+      type: 'load';
+      backend: ComputeBackend;
+      dtype: ModelDtype;
+    }
+  | {
+      type: 'generate';
+      requestId: string;
+      text: string;
+      voice: string;
+      speed: number;
+    }
+  | {
+      type: 'cancel';
+      requestId: string;
+    };
+
+export type TtsWorkerResponse =
+  | {
+      type: 'load-progress';
+      file: string;
+      status: FileProgress['status'];
+      progress: number;
+      loaded?: number;
+      total?: number;
+    }
+  | {
+      type: 'load-status';
+      message: string;
+    }
+  | {
+      type: 'ready';
+      backend: ResolvedBackend;
+      dtype: ModelDtype;
+      fallbackNote?: string;
+      voices: Array<{
+        id: string;
+        name: string;
+        language: string;
+        gender: string;
+        overallGrade?: string;
+        traits?: string;
+      }>;
+    }
+  | {
+      type: 'generate-progress';
+      requestId: string;
+      currentChunk: number;
+      totalChunks: number;
+      chunkText: string;
+    }
+  | {
+      type: 'generate-complete';
+      requestId: string;
+      audio: Float32Array;
+      sampleRate: number;
+      synthesisMs: number;
+    }
+  | {
+      type: 'generate-cancelled';
+      requestId: string;
+    }
+  | {
+      type: 'error';
+      requestId?: string;
+      phase: 'load' | 'generate';
+      message: string;
+    };
+
+export type Mp3WorkerRequest = {
+  requestId: string;
+  pcm: Float32Array;
+  sampleRate: number;
+  bitrateKbps: 128 | 192 | 320;
+};
+
+export type Mp3WorkerResponse =
+  | {
+      type: 'progress';
+      requestId: string;
+      progress: number;
+    }
+  | {
+      type: 'complete';
+      requestId: string;
+      mp3Buffer: ArrayBuffer;
+      outputSampleRate: number;
+      bitrateKbps: number;
+    }
+  | {
+      type: 'error';
+      requestId: string;
+      message: string;
+    };
