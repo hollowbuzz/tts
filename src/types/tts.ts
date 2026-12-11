@@ -55,6 +55,20 @@ export interface FileProgress {
   total?: number;
 }
 
+export interface ChunkTiming {
+  text: string;
+  startSec: number;
+  endSec: number;
+}
+
+export interface WordCue {
+  id: number;
+  text: string;
+  startSec: number;
+  endSec: number;
+  isRtl: boolean;
+}
+
 export interface GeneratedClip {
   id: string;
   engine: EngineId;
@@ -69,6 +83,7 @@ export interface GeneratedClip {
   pcm: Float32Array;
   wavUrl: string;
   peaks: number[];
+  chunkTimings: ChunkTiming[];
   synthesisMs: number;
   backend: ResolvedBackend;
   variantLabel: string;
@@ -145,6 +160,7 @@ export type TtsWorkerResponse =
       audio: Float32Array;
       sampleRate: number;
       synthesisMs: number;
+      chunkTimings: ChunkTiming[];
     }
   | {
       type: 'generate-cancelled';
@@ -214,6 +230,7 @@ export type NabraWorkerResponse =
       sampleRate: number;
       synthesisMs: number;
       phonemes: string;
+      chunkTimings: ChunkTiming[];
     }
   | {
       type: 'generate-cancelled';

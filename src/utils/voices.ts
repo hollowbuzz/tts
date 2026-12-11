@@ -83,20 +83,22 @@ export const NABRA_MODELS: Record<NabraVariant, NabraModelMeta> = {
     label: 'Nabra-82M (FP16)',
     shortLabel: '82M FP16',
     size: '~163 MB',
-    note: 'Full 82M Arabic model in half-precision FP16 for desktop browsers',
+    note: 'Full 82M Arabic model in half-precision FP16 (runs on WASM for clean audio)',
     modelUrl:
       'https://huggingface.co/marwanelamami/nabra-82m-fp16-onnx/resolve/main/nabra_fp16.onnx',
     voiceUrl: NABRA_VOICE_URL,
+    preferWasm: true,
   },
   'nabra-7m-fp16': {
     id: 'nabra-7m-fp16',
     label: 'Nabra-7M Distill (FP16)',
     shortLabel: '7M FP16',
     size: '~16 MB',
-    note: 'Official oddadmix distilled Arabic model — smallest download & ultra-fast on mobile',
+    note: 'Official oddadmix distilled Arabic model — smallest download & ultra-fast on WASM/mobile',
     modelUrl:
       'https://huggingface.co/oddadmix/Nabra-7M-Distill-ONNX/resolve/main/onnx/model_fp16.onnx',
     voiceUrl: NABRA_VOICE_URL,
+    preferWasm: true,
   },
   'nabra-7m-fp32': {
     id: 'nabra-7m-fp32',

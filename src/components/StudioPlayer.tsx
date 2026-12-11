@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Play,
   Pause,
@@ -11,8 +11,11 @@ import {
   FileAudio,
   Loader2,
   AudioLines,
+  Zap,
+  Maximize2,
 } from 'lucide-react';
-import { formatDuration } from '../utils/audio';
+import { buildWordCues, formatDuration } from '../utils/audio';
+import { AdhdReader } from './AdhdReader';
 import type { GeneratedClip } from '../types/tts';
 
 interface StudioPlayerProps {
@@ -50,6 +53,13 @@ export function StudioPlayer({
   const [hoverRatio, setHoverRatio] = useState<number | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [canvasSize, setCanvasSize] = useState({ width: 640, height: 96 });
+  const [adhdOpen, setAdhdOpen] = useState(false);
+  const [adhdFullscreen, setAdhdFullscreen] = useState(false);
+
+  const wordCues = useMemo(() => {
+    if (!clip) return [];
+    return buildWordCues(clip.pcm, clip.sampleRate, clip.chunkTimings, clip.text);
+  }, [clip]);
 
   // Reset player state when active clip changes
   useEffect(() => {
@@ -239,6 +249,17 @@ export function StudioPlayer({
     [clip, duration]
   );
 
+  const seekToTime = useCallback(
+    (timeSec: number) => {
+      const audio = audioRef.current;
+      if (!audio || !clip || duration <= 0) return;
+      const clamped = Math.max(0, Math.min(duration, timeSec));
+      audio.currentTime = clamped;
+      setCurrentTime(clamped);
+    },
+    [clip, duration]
+  );
+
   const realtimeFactor =
     clip && clip.synthesisMs > 0
       ? (clip.durationSec / (clip.synthesisMs / 1000)).toFixed(1)
@@ -278,28 +299,89 @@ export function StudioPlayer({
           )}
         </div>
 
-        {clip && (
-          <div className="player-stats mono">
-            <span>{(clip.synthesisMs / 1000).toFixed(2)}s gen</span>
-            {realtimeFactor && (
-              <>
-                <span>·</span>
-                <span className="rt-badge">{realtimeFactor}x RT</span>
-              </>
-            )}
-            <span>·</span>
-            <span>
-              {clip.backend.toUpperCase()} {clip.variantLabel}
-            </span>
-          </div>
-        )}
+        <div className="player-header-right">
+          {clip && (
+            <div className="adhd-header-actions">
+              <button
+                type="button"
+                className={`adhd-launch-btn ${adhdOpen ? 'active' : ''}`}
+                onClick={() => {
+                  if (adhdOpen) {
+                    setAdhdFullscreen(false);
+                    setAdhdOpen(false);
+                  } else {
+                    setAdhdOpen(true);
+                  }
+                }}
+                aria-pressed={adhdOpen}
+                title="Listen + Read with flashing words or synced subtitles"
+              >
+                <Zap size={13} />
+                <span>ADHD Mode</span>
+              </button>
+
+              <button
+                type="button"
+                className="icon-btn small-icon-btn"
+                onClick={() => {
+                  setAdhdOpen(true);
+                  setAdhdFullscreen(true);
+                }}
+                title="Open ADHD Mode in Fullscreen"
+                aria-label="Open ADHD Mode in Fullscreen"
+              >
+                <Maximize2 size={13} />
+              </button>
+            </div>
+          )}
+
+          {clip && (
+            <div className="player-stats mono">
+              <span>{(clip.synthesisMs / 1000).toFixed(2)}s gen</span>
+              {realtimeFactor && (
+                <>
+                  <span>·</span>
+                  <span className="rt-badge">{realtimeFactor}x RT</span>
+                </>
+              )}
+              <span>·</span>
+              <span>
+                {clip.backend.toUpperCase()} {clip.variantLabel}
+              </span>
+            </div>
+          )}
+        </div>
       </div>
+
+      {clip && adhdOpen && (
+        <AdhdReader
+          clip={clip}
+          cues={wordCues}
+          currentTime={currentTime}
+          duration={duration}
+          isPlaying={isPlaying}
+          playbackRate={playbackRate}
+          isFullscreen={adhdFullscreen}
+          onToggleFullscreen={() => setAdhdFullscreen((prev) => !prev)}
+          onExitFullscreen={() => setAdhdFullscreen(false)}
+          onClose={() => {
+            setAdhdFullscreen(false);
+            setAdhdOpen(false);
+          }}
+          onTogglePlay={() => void togglePlay()}
+          onSeek={seekToTime}
+          onSkip={skipBy}
+          onChangePlaybackRate={setPlaybackRate}
+        />
+      )}
 
       {clip ? (
         <>
-          <p className="player-snippet" dir="auto" title={clip.text}>
-            “{clip.text}”
-          </p>
+          {!adhdOpen && (
+            <p className="player-snippet" dir="auto" title={clip.text}>
+              “{clip.text}”
+            </p>
+          )}
           {clip.phonemes && (
             <div className="phoneme-readout mono" title="IPA phonemes fed to Nabra">
               <span className="phoneme-tag">IPA</span>

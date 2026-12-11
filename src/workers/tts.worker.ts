@@ -239,6 +239,9 @@ async function generateSpeech(
   activeRequestId = requestId;
   const startedAt = performance.now();
   const audioChunks: Float32Array[] = [];
+  const chunkTimings: Array<{ text: string; startSec: number; endSec: number }> = [];
+  const pauseMs = 140;
+  let cursorSamples = 0;
   let sampleRate = 24000;
 
   try {
@@ -275,10 +278,14 @@ async function generateSpeech(
         rawAudio.audio instanceof Float32Array
           ? rawAudio.audio
           : new Float32Array(rawAudio.audio);
+      const startSec = cursorSamples / sampleRate;
+      const endSec = (cursorSamples + samples.length) / sampleRate;
+      chunkTimings.push({ text: chunkText, startSec, endSec });
+      cursorSamples += samples.length + Math.round((sampleRate * pauseMs) / 1000);
       audioChunks.push(samples);
     }
 
-    const merged = concatAudioChunks(audioChunks, sampleRate, 140);
+    const merged = concatAudioChunks(audioChunks, sampleRate, pauseMs);
     const synthesisMs = Math.round(performance.now() - startedAt);
 
     post(
@@ -288,6 +295,7 @@ async function generateSpeech(
         audio: merged,
         sampleRate,
         synthesisMs,
+        chunkTimings,
       },
       [merged.buffer]
     );

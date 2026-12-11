@@ -249,3 +249,201 @@ function splitLongSentence(sentence: string, maxChars: number): string[] {
   if (buf) parts.push(buf);
   return parts;
 }
+
+const ARABIC_DIACRITICS_RE = /[\u064B-\u0652\u0670\u0640]/g;
+const RTL_CHAR_RE = /[\u0591-\u07FF\uFB1D-\uFDFD\uFE70-\uFEFC]/;
+const LATIN_WORD_RE = /^[A-Za-z0-9'’-]+$/;
+
+/**
+ * Trim leading & trailing silence within a chunk slice using short RMS energy windows
+ * so word cues align tightly to actual spoken onset and offset.
+ */
+function findSpeechBounds(
+  pcm: Float32Array,
+  sampleRate: number,
+  startSec: number,
+  endSec: number
+): { speechStartSec: number; speechEndSec: number } {
+  const startSample = Math.max(0, Math.floor(startSec * sampleRate));
+  const endSample = Math.min(pcm.length, Math.ceil(endSec * sampleRate));
+  const totalSamples = endSample - startSample;
+  if (totalSamples <= 0) {
+    return { speechStartSec: startSec, speechEndSec: endSec };
+  }
+
+  const windowSize = Math.max(120, Math.floor(sampleRate * 0.015)); // 15ms windows
+  const numWindows = Math.floor(totalSamples / windowSize);
+  if (numWindows < 3) {
+    return { speechStartSec: startSec, speechEndSec: endSec };
+  }
+
+  let peakRms = 0;
+  const rmsList = new Float32Array(numWindows);
+  for (let w = 0; w < numWindows; w++) {
+    const base = startSample + w * windowSize;
+    let sumSq = 0;
+    for (let j = 0; j < windowSize; j++) {
+      const s = pcm[base + j];
+      sumSq += s * s;
+    }
+    const rms = Math.sqrt(sumSq / windowSize);
+    rmsList[w] = rms;
+    if (rms > peakRms) peakRms = rms;
+  }
+
+  if (peakRms < 0.004) {
+    return { speechStartSec: startSec, speechEndSec: endSec };
+  }
+
+  const threshold = Math.max(0.008, peakRms * 0.08);
+  let firstActive = 0;
+  while (firstActive < numWindows - 1 && rmsList[firstActive] < threshold) {
+    firstActive++;
+  }
+  let lastActive = numWindows - 1;
+  while (lastActive > firstActive && rmsList[lastActive] < threshold) {
+    lastActive--;
+  }
+
+  const speechStartSec = startSec + (firstActive * windowSize) / sampleRate;
+  const speechEndSec = Math.min(endSec, startSec + ((lastActive + 1) * windowSize) / sampleRate);
+
+  if (speechEndSec - speechStartSec < 0.08) {
+    return { speechStartSec: startSec, speechEndSec: endSec };
+  }
+  return { speechStartSec, speechEndSec };
+}
+
+function estimateWordWeight(word: string): { speakWeight: number; pauseWeight: number } {
+  const stripped = word.replace(ARABIC_DIACRITICS_RE, '');
+  const coreChars = stripped.replace(/[^\p{L}\p{N}]/gu, '');
+  const len = Math.max(1, Array.from(coreChars).length);
+
+  // Spoken weight: base articulation floor + letter length scaled slightly sub-linearly
+  const speakWeight = 1.6 + Math.pow(len, 0.88);
+
+  // Natural breath pause after punctuation
+  let pauseWeight = 0.25;
+  if (/[.!?؟…]["')\]”’»]*$/.test(word)) {
+    pauseWeight = 3.2;
+  } else if (/[,;:،؛—–]["')\]”’»]*$/.test(word)) {
+    pauseWeight = 1.6;
+  }
+  return { speakWeight, pauseWeight };
+}
+
+export interface WordCueItem {
+  id: number;
+  text: string;
+  startSec: number;
+  endSec: number;
+  isRtl: boolean;
+}
+
+/**
+ * Build per-word timing cues synced to exact chunk audio boundaries and silence-trimmed speech bounds.
+ */
+export function buildWordCues(
+  pcm: Float32Array,
+  sampleRate: number,
+  chunkTimings: Array<{ text: string; startSec: number; endSec: number }>,
+  fallbackText: string
+): WordCueItem[] {
+  const totalSec = sampleRate > 0 ? pcm.length / sampleRate : 0;
+  const segments =
+    chunkTimings.length > 0
+      ? chunkTimings
+      : [{ text: fallbackText, startSec: 0, endSec: totalSec }];
+
+  const cues: WordCueItem[] = [];
+  let nextId = 0;
+
+  for (const seg of segments) {
+    const words = seg.text.trim().split(/\s+/).filter(Boolean);
+    if (words.length === 0) continue;
+
+    const { speechStartSec, speechEndSec } = findSpeechBounds(
+      pcm,
+      sampleRate,
+      seg.startSec,
+      seg.endSec
+    );
+    const span = Math.max(0.05, speechEndSec - speechStartSec);
+
+    const weights = words.map((w, idx) => {
+      const { speakWeight, pauseWeight } = estimateWordWeight(w);
+      // Do not add trailing pause after the final word in a chunk (inter-chunk pause already exists)
+      return {
+        speakWeight,
+        pauseWeight: idx === words.length - 1 ? 0 : pauseWeight,
+      };
+    });
+
+    const totalWeight = weights.reduce((acc, w) => acc + w.speakWeight + w.pauseWeight, 0);
+    let cursor = speechStartSec;
+
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      const slotDur = (weights[i].speakWeight / totalWeight) * span;
+      const pauseDur = (weights[i].pauseWeight / totalWeight) * span;
+      const startSec = cursor;
+      const endSec = i === words.length - 1 ? speechEndSec : cursor + slotDur + pauseDur * 0.55;
+      cues.push({
+        id: nextId++,
+        text: w,
+        startSec,
+        endSec,
+        isRtl: RTL_CHAR_RE.test(w),
+      });
+      cursor += slotDur + pauseDur;
+    }
+  }
+
+  return cues;
+}
+
+/**
+ * Binary-search the active word cue index for a given playback time.
+ */
+export function findActiveWordIndex(cues: WordCueItem[], timeSec: number): number {
+  if (cues.length === 0) return -1;
+  if (timeSec < cues[0].startSec) return 0;
+  if (timeSec >= cues[cues.length - 1].startSec) return cues.length - 1;
+
+  let lo = 0;
+  let hi = cues.length - 1;
+  let best = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (cues[mid].startSec <= timeSec) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return best;
+}
+
+/**
+ * Compute Optimal Recognition Point (ORP) split for Latin-script words (Spritz-style focal letter).
+ * Returns null for Arabic/non-Latin words so cursive ligatures are never broken.
+ */
+export function splitWordForOrp(
+  word: string
+): { prefix: string; focus: string; suffix: string } | null {
+  if (RTL_CHAR_RE.test(word)) return null;
+  const cleanCore = word.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
+  if (!cleanCore || !LATIN_WORD_RE.test(cleanCore)) return null;
+
+  const leadingLen = word.indexOf(cleanCore);
+  const len = cleanCore.length;
+  const orpOffset = len <= 1 ? 0 : len <= 5 ? 1 : len <= 9 ? 2 : len <= 13 ? 3 : 4;
+  const focusIdx = leadingLen + Math.min(orpOffset, len - 1);
+
+  return {
+    prefix: word.slice(0, focusIdx),
+    focus: word[focusIdx] ?? '',
+    suffix: word.slice(focusIdx + 1),
+  };
+}

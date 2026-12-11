@@ -193,8 +193,11 @@ async function loadNabra(
 
   if (requestedBackend === 'webgpu') {
     const webgpuOk = await hasWorkingWebGPU();
-    if (webgpuOk) {
+    if (webgpuOk && !meta.preferWasm) {
       targetBackend = 'webgpu';
+    } else if (webgpuOk && meta.preferWasm) {
+      targetBackend = 'wasm';
+      fallbackNote = `${meta.label} uses WASM to avoid WebGPU f16/int8 InstanceNormalization shader issues. Use Nabra-7M FP32 for WebGPU.`;
     } else {
       targetBackend = 'wasm';
       fallbackNote = 'WebGPU unavailable — switched Nabra Arabic to WebAssembly (WASM).';
@@ -339,6 +342,9 @@ async function generateArabic(
     const maxStyleRow = Math.max(0, Math.floor(voicePack.length / STYLE_DIM) - 1);
     const audioParts: Float32Array[] = [];
     const phonemeParts: string[] = [];
+    const chunkTimings: Array<{ text: string; startSec: number; endSec: number }> = [];
+    const pauseMs = 150;
+    let cursorSamples = 0;
 
     for (let i = 0; i < chunks.length; i++) {
       if (cancelledRequestIds.has(requestId)) {
@@ -386,11 +392,16 @@ async function generateArabic(
         return;
       }
 
+      const startSec = cursorSamples / SAMPLE_RATE;
+      const endSec = (cursorSamples + raw.length) / SAMPLE_RATE;
+      chunkTimings.push({ text: chunk.graphemes, startSec, endSec });
+      cursorSamples += raw.length + Math.round((SAMPLE_RATE * pauseMs) / 1000);
+
       audioParts.push(raw);
       phonemeParts.push(chunk.phonemes);
     }
 
-    const merged = concatAudioChunks(audioParts, SAMPLE_RATE, 150);
+    const merged = concatAudioChunks(audioParts, SAMPLE_RATE, pauseMs);
     const synthesisMs = Math.round(performance.now() - startedAt);
 
     post(
@@ -401,6 +412,7 @@ async function generateArabic(
         sampleRate: SAMPLE_RATE,
         synthesisMs,
         phonemes: phonemeParts.join(' '),
+        chunkTimings,
       },
       [merged.buffer]
     );
